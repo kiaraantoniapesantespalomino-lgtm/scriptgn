@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
+[ExecuteAlways]
 public sealed class ArenaLobbyApp : MonoBehaviour
 {
     private static readonly Color Ink = new Color32(9, 14, 28, 255);
@@ -36,7 +37,29 @@ public sealed class ArenaLobbyApp : MonoBehaviour
     }
     private void Awake()
     {
+        if (!Application.isPlaying && transform.Find("Arena Canvas") != null)
+            return;
+
+        BuildLobbyUI();
+    }
+
+    private void OnEnable()
+    {
+        if (Application.isPlaying && toastText == null)
+            BuildLobbyUI();
+    }
+
+    private void BuildLobbyUI()
+    {
         font = Resources.GetBuiltinResource<Font>("Arial.ttf");
+        var existingCanvas = transform.Find("Arena Canvas");
+        if (existingCanvas != null)
+        {
+            if (Application.isPlaying)
+                Destroy(existingCanvas.gameObject);
+            else
+                DestroyImmediate(existingCanvas.gameObject);
+        }
         BuildCanvas();
         ShowPage(0);
     }
@@ -57,7 +80,10 @@ public sealed class ArenaLobbyApp : MonoBehaviour
         scaler.referenceResolution = new Vector2(1920, 1080);
         scaler.matchWidthOrHeight = 0.5f;
         if (FindObjectOfType<EventSystem>() == null)
-            new GameObject("EventSystem", typeof(EventSystem), typeof(StandaloneInputModule));
+        {
+            var eventSystem = new GameObject("EventSystem", typeof(EventSystem), typeof(StandaloneInputModule));
+            eventSystem.transform.SetParent(transform, false);
+        }
         var background = Rect("Background", canvasObject.transform);
         Stretch(background);
         Image(background, Ink);
@@ -85,7 +111,7 @@ public sealed class ArenaLobbyApp : MonoBehaviour
         toastText.rectTransform.anchorMax = new Vector2(0.7f, 0.09f);
         toastText.rectTransform.offsetMin = Vector2.zero;
         toastText.rectTransform.offsetMax = Vector2.zero;
-        Image(toastText.gameObject, new Color32(35, 205, 178, 240));
+        Image(toastText.rectTransform, new Color32(35, 205, 178, 240));
         toastText.gameObject.SetActive(false);
     }
     private void BuildHeader(Transform parent)
@@ -381,7 +407,7 @@ public sealed class ArenaLobbyApp : MonoBehaviour
         toastText.gameObject.SetActive(true);
         toastUntil = Time.unscaledTime + 2.5f;
     }
-    private GameObject Card(string name, Transform parent, Vector2 min, Vector2 max, Color? color = null)
+    private RectTransform Card(string name, Transform parent, Vector2 min, Vector2 max, Color? color = null)
     {
         var card = Rect(name, parent);
         card.anchorMin = min;
@@ -394,9 +420,9 @@ public sealed class ArenaLobbyApp : MonoBehaviour
     private Button ButtonObject(string name, Transform parent, string text, int size, Color textColor, Color background)
     {
         var buttonObject = Rect(name, parent);
-        var image = buttonObject.AddComponent<Image>();
+        var image = buttonObject.gameObject.AddComponent<Image>();
         image.color = background;
-        var button = buttonObject.AddComponent<Button>();
+        var button = buttonObject.gameObject.AddComponent<Button>();
         button.targetGraphic = image;
         var label = Label("Label", buttonObject, text, size, textColor, Vector2.zero, Vector2.one, TextAnchor.MiddleCenter);
         label.fontStyle = FontStyle.Bold;
@@ -413,7 +439,7 @@ public sealed class ArenaLobbyApp : MonoBehaviour
         textObject.anchorMax = max;
         textObject.offsetMin = new Vector2(8, 4);
         textObject.offsetMax = new Vector2(-8, -4);
-        var text = textObject.AddComponent<Text>();
+        var text = textObject.gameObject.AddComponent<Text>();
         text.font = font;
         text.text = value;
         text.fontSize = size;
@@ -424,15 +450,15 @@ public sealed class ArenaLobbyApp : MonoBehaviour
         text.raycastTarget = false;
         return text;
     }
-    private GameObject Rect(string name, Transform parent)
+    private RectTransform Rect(string name, Transform parent)
     {
         var item = new GameObject(name, typeof(RectTransform));
         item.transform.SetParent(parent, false);
-        return item;
+        return item.GetComponent<RectTransform>();
     }
-    private void Image(GameObject target, Color color)
+    private void Image(RectTransform target, Color color)
     {
-        var image = target.GetComponent<Image>() ?? target.AddComponent<Image>();
+        var image = target.GetComponent<Image>() ?? target.gameObject.AddComponent<Image>();
         image.color = color;
         image.raycastTarget = target.GetComponent<Button>() != null;
     }
