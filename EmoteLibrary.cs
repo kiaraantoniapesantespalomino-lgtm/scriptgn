@@ -1,5 +1,5 @@
 // EmoteLibrary.cs  ->  Assets/Scripts/EmoteLibrary.cs
-// Las 16 casillas de la rueda de emotes (8 por sección).
+// Los slots equipados de la rueda de emotes (8 por sección).
 
 using UnityEngine;
 

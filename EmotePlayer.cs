@@ -1,6 +1,7 @@
 // EmotePlayer.cs -> Assets/Scripts/EmotePlayer.cs
 // Reproduce emotes en la capa "Emote" del Animator y actualiza las expresiones configuradas en EmoteData.
 
+using System.Collections.Generic;
 using UnityEngine;
 
 public class EmotePlayer : MonoBehaviour
@@ -35,6 +36,8 @@ public class EmotePlayer : MonoBehaviour
     float originalSprintSpeed;
     float originalCrouchSpeed;
     bool movementSpeedsSaved;
+    AnimationClip[] originalSlotClips;
+    AnimatorOverrideController slotOverrides;
     static readonly int EmotingId = Animator.StringToHash("Emoting");
 
     void Awake()
@@ -51,6 +54,99 @@ public class EmotePlayer : MonoBehaviour
         if (animator != null) layer = animator.GetLayerIndex("Emote");
         if (layer < 0)
             Debug.LogWarning("[EmotePlayer] El Animator no tiene la capa 'Emote'. Usa Tools > FanGame > Emote Builder > Aplicar al Animator.", this);
+
+        CaptureEmoteSlotClips();
+    }
+
+    void CaptureEmoteSlotClips()
+    {
+        if (library == null || library.slots == null)
+            return;
+
+        originalSlotClips = new AnimationClip[library.slots.Length];
+        for (int i = 0; i < library.slots.Length; i++)
+            originalSlotClips[i] = library.slots[i] != null ? library.slots[i].clip : null;
+    }
+
+    public EmoteData GetSlot(int slot)
+    {
+        if (library == null || library.slots == null || slot < 0 || slot >= library.slots.Length)
+            return null;
+
+        return library.slots[slot];
+    }
+
+    public bool SetSlot(int slot, EmoteData emote)
+    {
+        if (library == null || library.slots == null || slot < 0 || slot >= library.slots.Length)
+        {
+            Debug.LogError("[EmotePlayer] No se puede equipar el emote: slot o biblioteca inválidos.", this);
+            return false;
+        }
+
+        if (emote != null && emote.clip == null)
+        {
+            Debug.LogError("[EmotePlayer] El emote " + emote.Label + " no tiene AnimationClip.", emote);
+            return false;
+        }
+
+        if (originalSlotClips == null || slot >= originalSlotClips.Length || originalSlotClips[slot] == null)
+        {
+            Debug.LogError("[EmotePlayer] El slot " + (slot + 1) + " no tiene un estado Emote generado. Vuelve a aplicar la biblioteca en Emote Builder.", this);
+            return false;
+        }
+
+        AnimationClip sourceClip = originalSlotClips[slot];
+        for (int i = 0; i < originalSlotClips.Length; i++)
+        {
+            if (i != slot && originalSlotClips[i] == sourceClip)
+            {
+                Debug.LogError("[EmotePlayer] Los slots " + (i + 1) + " y " + (slot + 1) +
+                    " usan el mismo clip base; no se pueden reemplazar de forma independiente.", this);
+                return false;
+            }
+        }
+
+        if (animator == null || animator.runtimeAnimatorController == null || layer < 0)
+        {
+            Debug.LogError("[EmotePlayer] Falta el Animator Controller o su capa 'Emote' para equipar emotes.", this);
+            return false;
+        }
+
+        if (slotOverrides == null)
+        {
+            slotOverrides = animator.runtimeAnimatorController as AnimatorOverrideController;
+            if (slotOverrides == null)
+            {
+                slotOverrides = new AnimatorOverrideController(animator.runtimeAnimatorController);
+                animator.runtimeAnimatorController = slotOverrides;
+            }
+        }
+
+        var overrides = new List<KeyValuePair<AnimationClip, AnimationClip>>(slotOverrides.overridesCount);
+        slotOverrides.GetOverrides(overrides);
+        bool found = false;
+        for (int i = 0; i < overrides.Count; i++)
+        {
+            if (overrides[i].Key == sourceClip)
+            {
+                overrides[i] = new KeyValuePair<AnimationClip, AnimationClip>(
+                    sourceClip, emote != null ? emote.clip : sourceClip);
+                found = true;
+                break;
+            }
+        }
+
+        if (!found)
+        {
+            Debug.LogError("[EmotePlayer] No se encontró el clip base del slot " + (slot + 1) +
+                " en el Animator Controller. Comprueba que Emote Builder use la misma biblioteca.", this);
+            return false;
+        }
+
+        slotOverrides.ApplyOverrides(overrides);
+        library.slots[slot] = emote;
+        return true;
     }
 
     public void PlaySlot(int slot)
